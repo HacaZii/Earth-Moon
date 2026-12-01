@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#05070f" />
+  <title>Перелёт Земля — Луна</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app" data-phase="ready" data-ui="shown">
+
+    <!-- ===== Сцена и HUD ===== -->
+    <main id="stage">
+      <canvas id="scene" aria-label="Сцена полёта: Земля, Луна и аппарат"></canvas>
+
+      <div id="hud" class="hud">
+        <div class="hud-top">
+          <button id="mission-chip" class="chip" title="Выбрать миссию (M)">
+            <span id="chip-num">Миссия 1</span>
+            <span id="chip-name" class="chip-name">Учебный полёт</span>
+            <span aria-hidden="true">▾</span>
+          </button>
+          <div class="toolbar">
+            <button id="btn-help" class="icon-btn" title="Как играть (H)" aria-label="Как играть">?</button>
+            <button id="btn-sound" class="icon-btn" title="Звук вкл/выкл (Z)" aria-label="Звук">🔊</button>
+            <button id="toggle-hud" class="icon-btn" title="Свернуть/развернуть телеметрию" aria-label="Телеметрия">☰</button>
+            <button id="toggle-ui" class="icon-btn" title="Скрыть интерфейс (F)" aria-label="Скрыть интерфейс">⛶</button>
+          </div>
+        </div>
+
+        <div class="hud-mid">
+          <div class="hud-left">
+            <div class="telemetry" id="telemetry">
+              <div><span class="label">Время</span><b id="t-time">0.0 с</b></div>
+              <div><span class="label">Скорость</span><b id="t-speed">0.00</b></div>
+              <div><span class="label">До цели</span><b id="t-moon">—</b></div>
+              <div><span class="label">Путь</span><b id="t-dist">0.0</b></div>
+              <div class="wide"><span class="label">ΔV (топливо)</span><b id="t-dv">0.00 / 0.00</b>
+                <span class="fuel"><i id="fuel-bar"></i></span></div>
+            </div>
+            <div id="goal" class="goal">Цель: войти в зелёную зону у Луны.</div>
+            <button id="status" class="status" title="Нажмите, чтобы открыть последний результат">Готов к запуску</button>
+          </div>
+          <div class="zoom-controls" id="zoom-controls">
+            <button id="zoom-in" class="icon-btn" title="Приблизить (+)" aria-label="Приблизить">＋</button>
+            <button id="zoom-out" class="icon-btn" title="Отдалить (−)" aria-label="Отдалить">−</button>
+            <button id="zoom-reset" class="icon-btn" title="Сбросить масштаб (0)" aria-label="Сбросить масштаб">⟲</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
+    </main>
+
+    <!-- ===== Панель управления ===== -->
+    <section id="controls" class="controls">
+
+      <!-- Перед стартом -->
+      <div class="panel panel-launch">
+        <div class="panel-title">Стартовый импульс <span class="muted">не тратит ΔV</span></div>
+        <div class="slider">
+          <label for="power" class="s-name">Сила</label>
+          <button class="step" data-target="power" data-dir="-1" aria-label="Сила меньше">−</button>
+          <input id="power" type="range" min="0" max="10" step="0.01" value="9.00" />
+          <button class="step" data-target="power" data-dir="1" aria-label="Сила больше">+</button>
+          <output id="v-power" class="s-val">9.00</output>
+        </div>
+        <div class="slider">
+          <label for="angle" class="s-name">Угол</label>
+          <button class="step" data-target="angle" data-dir="-1" aria-label="Угол меньше">−</button>
+          <input id="angle" type="range" min="-25" max="25" step="0.1" value="12" />
+          <button class="step" data-target="angle" data-dir="1" aria-label="Угол больше">+</button>
+          <output id="v-angle" class="s-val">12.0°</output>
+        </div>
+        <button id="assist" class="assist-btn" title="Подсказка траектории (A)">
+          Пунктир-подсказка: <b id="assist-label">Полная</b> <span id="assist-mult" class="muted">очки ×1</span>
+        </button>
+      </div>
+
+      <!-- В полёте -->
+      <div class="panel panel-burn">
+        <div class="panel-title">Корректировка <span id="dv-budget-hint" class="muted"></span></div>
+        <div class="slider">
+          <label for="burn-power" class="s-name">Сила</label>
+          <button class="step" data-target="burn-power" data-dir="-1" aria-label="Импульс меньше">−</button>
+          <input id="burn-power" type="range" min="0" max="2" step="0.01" value="0.30" />
+          <button class="step" data-target="burn-power" data-dir="1" aria-label="Импульс больше">+</button>
+          <output id="v-burn-power" class="s-val">0.30</output>
+        </div>
+        <div class="slider">
+          <label for="burn-dir" class="s-name">Курс</label>
+          <button class="step" data-target="burn-dir" data-dir="-1" aria-label="Курс меньше">−</button>
+          <input id="burn-dir" type="range" min="-180" max="180" step="1" value="0" />
+          <button class="step" data-target="burn-dir" data-dir="1" aria-label="Курс больше">+</button>
+          <output id="v-burn-dir" class="s-val">0°</output>
+        </div>
+        <div class="presets" role="group" aria-label="Быстрое направление импульса относительно движения">
+          <button data-preset="forward" title="Разгон по движению (1)">▶ Разгон</button>
+          <button data-preset="back" title="Торможение против движения (2)">◀ Тормоз</button>
+          <button data-preset="left" title="Влево от движения (3)">↰ Влево</button>
+          <button data-preset="right" title="Вправо от движения (4)">↱ Вправо</button>
+        </div>
+        <button id="burn" class="burn-btn" disabled>Дать импульс <kbd>Пробел</kbd></button>
+      </div>
+
+      <!-- Кнопки действий -->
+      <div class="actions">
+        <button id="launch" class="primary">Запуск <kbd>Пробел</kbd></button>
+        <button id="pause" class="secondary">⏸ Пауза</button>
+        <button id="speed" class="secondary" title="Скорость времени (S)">×1</button>
+        <button id="reset" class="secondary">Сброс</button>
+      </div>
+      <p class="hint" id="key-hint">Клавиши: ←/→ сила, ↑/↓ угол, Пробел — запуск, H — помощь.</p>
+    </section>
+
+    <button id="show-ui" class="show-ui icon-btn hidden" title="Показать интерфейс (F)" aria-label="Показать интерфейс">⛶</button>
+
+    <!-- ===== Меню миссий ===== -->
+    <div id="menu" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menu-title">
+      <div class="card card-wide">
+        <div class="card-head">
+          <h1 id="menu-title">Перелёт Земля — Луна</h1>
+          <button id="menu-close" class="icon-btn small" aria-label="Закрыть меню">✕</button>
+        </div>
+        <p class="muted">Долетите до зелёной зоны у Луны, потратив как можно меньше топлива и времени.</p>
+        <p class="disclaimer">Учебная игра: модель упрощённая, это не расчёт реального космического полёта.</p>
+        <div id="menu-summary" class="summary"></div>
+        <div id="mission-list" class="mission-list"></div>
+        <div class="result-buttons">
+          <button id="menu-help" class="secondary">Как играть</button>
+          <button id="menu-reset" class="secondary danger">Сбросить прогресс</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Как играть ===== -->
+    <div id="help" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="card card-wide">
+        <div class="card-head">
+          <h2 id="help-title">Как играть</h2>
+          <button id="help-close" class="icon-btn small" aria-label="Закрыть">✕</button>
+        </div>
+
+        <h3>Цель</h3>
+        <p>Запустите аппарат от Земли (слева) так, чтобы он влетел в <b class="good">пунктирную зелёную зону</b> вокруг Луны. Столкновение, вылет за карту или нехватка времени — неудача.</p>
+
+        <h3>Ход игры</h3>
+        <ol>
+          <li>Задайте <b>силу</b> и <b>угол</b> стартового импульса. Угол больше нуля уводит аппарат от Земли.</li>
+          <li>Следите за <b>пунктиром-подсказкой</b>: он показывает, куда полетит аппарат.</li>
+          <li>Нажмите <b>«Запуск»</b>.</li>
+          <li>В полёте можно <b>корректировать</b> курс: ограниченный запас ΔV. Пауза даёт время подумать.</li>
+          <li>В конце — <b>очки и звёзды</b>. Проходите миссии по порядку.</li>
+        </ol>
+
+        <h3>Управление</h3>
+        <table class="keys">
+          <tr><th></th><th>Телефон</th><th>Компьютер</th></tr>
+          <tr><td>Сила и угол</td><td>ползунки, кнопки −/+ или потянуть по сцене от аппарата</td><td>ползунки, мышь по сцене, ←/→ — сила, ↑/↓ — угол (Shift — точнее)</td></tr>
+          <tr><td>Запуск / импульс</td><td>большие кнопки</td><td>Пробел</td></tr>
+          <tr><td>Направление импульса</td><td>ползунок «Курс» или кнопки Разгон / Тормоз / Влево / Вправо</td><td>←/→ — курс, ↑/↓ — сила импульса, 1–4 — быстрые направления</td></tr>
+          <tr><td>Пауза, скорость, сброс</td><td>кнопки</td><td>P, S, R</td></tr>
+          <tr><td>Масштаб</td><td>щипок двумя пальцами или ＋/−</td><td>колёсико мыши, + и −, 0 — сброс</td></tr>
+          <tr><td>Подсказка траектории</td><td>кнопка «Пунктир-подсказка»</td><td>A</td></tr>
+          <tr><td>Меню, помощь, звук, интерфейс</td><td>значки сверху</td><td>M, H, Z, F</td></tr>
+        </table>
+
+        <h3>Очки и звёзды</h3>
+        <p>Очки = (1000 + бонус за остаток топлива до 500 + бонус за скорость до 300) × множитель подсказки (полная ×1, короткая ×1.25, выкл ×1.5).
+        Звёзды: ★ долететь, ★★ потратить мало ΔV, ★★★ почти не тратить ΔV. Условия показаны в карточке миссии.</p>
+
+        <h3>Честно о модели</h3>
+        <p class="disclaimer">Это учебная упрощённая модель. Притяжение считается только от Земли и Луны, орбиты плоские, расстояния, скорости и ΔV — условные единицы. Реальные перелёты рассчитывают совсем иначе.</p>
+
+        <div class="result-buttons"><button id="help-ok">Понятно, играть!</button></div>
+      </div>
+    </div>
+
+    <!-- ===== Результат ===== -->
+    <div id="result" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="result-title">
+      <div class="card" id="result-card">
+        <h2 id="result-title">Успех!</h2>
+        <div id="result-stars" class="stars" aria-label="Звёзды"></div>
+        <p id="result-subtitle" class="muted"></p>
+        <div class="result-stats">
+          <div><span class="label">Время:</span> <span id="r-time">—</span></div>
+          <div><span class="label">Пройдено:</span> <span id="r-dist">—</span></div>
+          <div><span class="label">ΔV:</span> <span id="r-dv">—</span></div>
+          <div id="r-miss-row"><span class="label">Ближайшее сближение с Луной:</span> <span id="r-miss">—</span></div>
+        </div>
+        <div id="r-score" class="score-box"></div>
+        <div id="result-new-record" class="new-record hidden">🏆 Новый рекорд миссии!</div>
+        <div id="r-star-hint" class="muted star-hint"></div>
+        <div class="result-buttons">
+          <button id="again">Ещё раз</button>
+          <button id="next" class="hidden">Дальше ▶</button>
+        </div>
+        <div class="result-buttons">
+          <button id="result-menu" class="secondary">Миссии</button>
+          <button id="result-view" class="secondary">Посмотреть полёт</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
